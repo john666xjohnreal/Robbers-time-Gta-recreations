@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vainy Life</title>
+<style>
+:root{--bg:#f4f1f8;--pn:#fff;--tx:#201a2b;--mu:#6b6478;--ac:#7c3aed;--bd:#e4def0;--cv:#cfd8e8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14101c;--pn:#1d1828;--tx:#f1ecfa;--mu:#a59bb8;--ac:#a78bfa;--bd:#2f2842;--cv:#241f33}}
+:root[data-theme="dark"]{--bg:#14101c;--pn:#1d1828;--tx:#f1ecfa;--mu:#a59bb8;--ac:#a78bfa;--bd:#2f2842;--cv:#241f33}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif}
+#app{display:grid;grid-template-columns:140px 1fr 240px;grid-template-rows:auto 1fr;height:100%}
+header{grid-column:1/4;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:var(--pn);border-bottom:1px solid var(--bd)}
+.logo{font-size:19px;background:linear-gradient(90deg,#ff4f9a,#7c3aed);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sp{flex:1}
+button{font:inherit;color:var(--tx);background:var(--bd);border:0;border-radius:8px;padding:7px 10px;cursor:pointer}
+button.ac{background:var(--ac);color:#fff}
+input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px}
+input[type=number]{width:52px}input[type=color]{padding:0;height:28px;width:60px}
+#pal,#props{background:var(--pn);padding:10px;overflow:auto}
+#pal{border-right:1px solid var(--bd)}#props{border-left:1px solid var(--bd)}
+#pal button{display:block;width:100%;margin-bottom:6px;text-align:left}
+#pal hr{border:0;border-top:1px solid var(--bd);margin:8px 0}
+#vp{position:relative;background:var(--cv);min-height:0;overflow:hidden}
+#play{position:absolute;inset:0;background:#000;display:none;z-index:5}
+#host{position:absolute;inset:0}
+#bExit{position:absolute;right:10px;top:10px;z-index:6}
+h3{margin:0 0 8px}.r{display:flex;gap:4px;align-items:center;margin:8px 0;flex-wrap:wrap}.r span{width:56px;color:var(--mu)}.mu{color:var(--mu)}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+#mbox{background:var(--pn);color:var(--tx);border-radius:14px;padding:18px;max-width:520px;width:100%;max-height:85vh;overflow:auto;box-sizing:border-box}
+#mbox h2{margin:0 0 10px}#mbox li{margin:8px 0;line-height:1.45}#mbox a{color:var(--ac)}
+.pr{display:flex;gap:6px;align-items:center;margin:6px 0}.pr b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+textarea{width:100%;height:160px;box-sizing:border-box;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);background:#000c;color:#fff;padding:9px 14px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:60}
+@media (max-width:760px){
+  html,body{height:auto;min-height:100%}
+  #app{grid-template-columns:1fr;grid-template-rows:auto 55vh auto auto;height:auto}
+  header{grid-column:1}
+  #vp{order:1}#pal{order:2;display:flex;flex-wrap:wrap;gap:6px;border-right:0}#pal button{width:auto;margin:0}#pal hr{display:none}#props{order:3;border-left:0}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <b class="logo">Vainy Life</b>
+  <button id="bProj">📁 Proyectos</button>
+  <input id="pname" aria-label="Nombre del proyecto" maxlength="40">
+  <span class="sp"></span>
+  <button id="bPlay" class="ac">▶ Probar</button>
+  <button id="bDl">⬇️ Descargar HTML</button>
+  <button id="bGh">🐙 GitHub</button>
+</header>
+<aside id="pal"></aside>
+<main id="vp"><div id="play"><button id="bExit">✖ Salir</button><div id="host"></div></div></main>
+<aside id="props"></aside>
+</div>
+<div id="modal"><div id="mbox"></div></div>
+<div id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ===== Motor del juego (se usa en el editor y se incluye en el HTML exportado) =====
+function buildMesh(o){
+  const T=o.t;let g;
+  if(T==='sphere')g=new THREE.SphereGeometry(.5,20,14);
+  else if(T==='cyl')g=new THREE.CylinderGeometry(.5,.5,1,20);
+  else if(T==='cone'||T==='spawn')g=new THREE.ConeGeometry(.5,1,20);
+  else if(T==='coin'){g=new THREE.CylinderGeometry(.5,.5,.15,24);g.rotateX(Math.PI/2);}
+  else g=new THREE.BoxGeometry(1,1,1);
+  const a=T==='goal'?{color:o.c,emissive:o.c,emissiveIntensity:.6,transparent:true,opacity:.55}
+    :T==='lava'?{color:o.c,emissive:o.c,emissiveIntensity:.8}
+    :T==='coin'?{color:o.c,metalness:.6,roughness:.3,emissive:o.c,emissiveIntensity:.25}
+    :{color:o.c,roughness:.7};
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial(a));
+  m.position.set(o.x,o.y,o.z);m.scale.set(o.sx,o.sy,o.sz);m.castShadow=m.receiveShadow=true;return m;
+}
+function startGame(D,host){
+  host.style.position='relative';
+  const W=()=>host.clientWidth||innerWidth,H=()=>host.clientHeight||innerHeight;
+  const r=new THREE.WebGLRenderer({antialias:true});r.setPixelRatio(Math.min(devicePixelRatio,2));r.setSize(W(),H());r.shadowMap.enabled=true;
+  r.domElement.style.cssText='display:block;touch-action:none';host.appendChild(r.domElement);
+  const sc=new THREE.Scene();sc.background=new THREE.Color(D.sky);sc.fog=new THREE.Fog(D.sky,40,140);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x445566,.9));
+  const sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(20,40,10);sun.castShadow=true;
+  Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50,near:1,far:120});sc.add(sun);
+  const cam=new THREE.PerspectiveCamera(65,W()/H(),.1,400);
+  const solids=[],coins=[],goals=[],lavas=[];let spawn={x:0,y:2,z:0};
+  for(const o of D.objs){
+    if(o.t==='spawn'){spawn={x:o.x,y:o.y+.9,z:o.z};continue;}
+    const m=buildMesh(o);sc.add(m);
+    const b={m,x:o.x,y:o.y,z:o.z,hx:o.sx/2,hy:o.sy/2,hz:o.sz/2};
+    if(o.t==='coin')coins.push(b);else if(o.t==='goal')goals.push(b);else if(o.t==='lava')lavas.push(b);else solids.push(b);
+  }
+  const pl=new THREE.Mesh(new THREE.BoxGeometry(.8,1.8,.8),new THREE.MeshStandardMaterial({color:'#ff7a45'}));pl.castShadow=true;
+  const eye=new THREE.Mesh(new THREE.BoxGeometry(.5,.2,.2),new THREE.MeshBasicMaterial({color:'#ffffff'}));eye.position.set(0,.5,.4);pl.add(eye);sc.add(pl);
+  const hud=document.createElement('div');
+  hud.style.cssText='position:absolute;left:12px;top:12px;color:#fff;font:700 17px system-ui,sans-serif;text-shadow:0 2px 6px #000a;pointer-events:none;white-space:pre';
+  host.appendChild(hud);
+  const P={x:spawn.x,y:spawn.y,z:spawn.z,vy:0,g:false},K={},total=coins.length;
+  let yaw=0,pit=.45,got=0,won=false,run=true,raf=0,last=performance.now(),face=0,drg=false,lx=0,ly=0;
+  const reset=()=>{P.x=spawn.x;P.y=spawn.y;P.z=spawn.z;P.vy=0;};
+  const hit=b=>Math.abs(P.x-b.x)<.4+b.hx&&Math.abs(P.y-b.y)<.9+b.hy&&Math.abs(P.z-b.z)<.4+b.hz;
+  const kd=e=>{K[e.code]=1;if(e.code==='KeyR'){reset();got=0;won=false;coins.forEach(c=>c.m.visible=true);}if(e.code==='Space'||e.code.indexOf('Arrow')===0)e.preventDefault();};
+  const ku=e=>{K[e.code]=0;};
+  const pd=e=>{drg=true;lx=e.clientX;ly=e.clientY;};
+  const pm=e=>{if(!drg)return;yaw-=(e.clientX-lx)*.006;pit=Math.max(.05,Math.min(1.4,pit+(e.clientY-ly)*.006));lx=e.clientX;ly=e.clientY;};
+  const pu=()=>{drg=false;};
+  const rs=()=>{r.setSize(W(),H());cam.aspect=W()/H();cam.updateProjectionMatrix();};
+  addEventListener('keydown',kd);addEventListener('keyup',ku);addEventListener('resize',rs);
+  r.domElement.addEventListener('pointerdown',pd);addEventListener('pointermove',pm);addEventListener('pointerup',pu);
+  function mv(ax,d){
+    P[ax]+=d;const h=ax==='y'?.9:.4;
+    for(const b of solids)if(hit(b)){
+      P[ax]=d>0?b[ax]-b['h'+ax]-h-.001:b[ax]+b['h'+ax]+h+.001;
+      if(ax==='y'){if(d<0)P.g=true;P.vy=0;}
+    }
+  }
+  function tick(now){
+    if(!run)return;raf=requestAnimationFrame(tick);
+    const dt=Math.min((now-last)/1000,.05);last=now;
+    const fx=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0),sx=(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0);
+    const s=Math.sin(yaw),c=Math.cos(yaw);
+    let mx=-s*fx+c*sx,mz=-c*fx-s*sx;const l=Math.hypot(mx,mz);
+    if(l>0){mx/=l;mz/=l;face=Math.atan2(mx,mz);}
+    P.vy-=24*dt;if(K.Space&&P.g)P.vy=9;P.g=false;
+    if(l>0){mv('x',mx*7*dt);mv('z',mz*7*dt);}
+    mv('y',P.vy*dt);
+    if(P.y<-25||lavas.some(hit))reset();
+    for(const q of coins){q.m.rotation.y+=dt*2.5;if(q.m.visible&&hit(q)){q.m.visible=false;got++;}}
+    if(!won&&goals.some(hit))won=true;
+    pl.position.set(P.x,P.y,P.z);pl.rotation.y=face;
+    const d=9;
+    cam.position.set(P.x+Math.sin(yaw)*Math.cos(pit)*d,P.y+1+Math.sin(pit)*d,P.z+Math.cos(yaw)*Math.cos(pit)*d);
+    cam.lookAt(P.x,P.y+.5,P.z);
+    hud.textContent='🪙 '+got+'/'+total+(won?'\n🏆 ¡Ganaste! (R para reiniciar)':'')+'\nWASD mover · Espacio saltar · arrastra para girar la cámara\nHecho con Vainy Life';
+    r.render(sc,cam);
+  }
+  raf=requestAnimationFrame(tick);
+  return{stop(){
+    run=false;cancelAnimationFrame(raf);
+    removeEventListener('keydown',kd);removeEventListener('keyup',ku);removeEventListener('resize',rs);
+    removeEventListener('pointermove',pm);removeEventListener('pointerup',pu);
+    r.dispose();host.innerHTML='';
+  }};
+}
+
+// ===== Editor =====
+const $=s=>document.querySelector(s);
+const TYPES={
+  box:['🟪','Bloque',{sx:2,sy:2,sz:2,c:'#8b5cf6'}],
+  sphere:['🔵','Esfera',{sx:2,sy:2,sz:2,c:'#38bdf8'}],
+  cyl:['🟢','Cilindro',{sx:2,sy:3,sz:2,c:'#22c55e'}],
+  cone:['🔺','Cono',{sx:2,sy:3,sz:2,c:'#f59e0b'}],
+  coin:['🪙','Moneda',{sx:.8,sy:.8,sz:.8,c:'#facc15',y:1.2}],
+  lava:['🌋','Lava',{sx:4,sy:.3,sz:4,c:'#ef4444',y:.15}],
+  goal:['🏁','Meta',{sx:2,sy:4,sz:2,c:'#22c55e'}],
+  spawn:['📍','Inicio',{sx:1,sy:1,sz:1,c:'#3b82f6',y:.5}]
+};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const snap=v=>Math.round(v*2)/2;
+let toastT=0;
+function toast(m){const e=$('#toast');e.textContent=m;e.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>e.style.opacity=0,2400);}
+
+const LS='vainy:projects';
+function loadAll(){try{return JSON.parse(localStorage.getItem(LS)||'{}')||{};}catch(e){return{};}}
+function saveAll(a){try{localStorage.setItem(LS,JSON.stringify(a));}catch(e){}}
+function sample(name){
+  let i=0;const o=(t,x,y,z,sx,sy,sz,c)=>({id:'o'+(i++),t,x,y,z,sx,sy,sz,c});
+  return{name,sky:'#8ecbff',objs:[
+    o('box',0,-.25,0,60,.5,60,'#4ade80'),o('spawn',0,.5,8,1,1,1,'#3b82f6'),
+    o('box',0,.6,0,4,1.2,4,'#8b5cf6'),o('box',6,1.7,-4,4,.6,4,'#f472b6'),o('box',-7,1.8,-5,4,.6,4,'#38bdf8'),
+    o('cyl',10,1.5,6,2,3,2,'#f59e0b'),o('lava',-4,.15,6,5,.3,5,'#ef4444'),
+    o('coin',0,2.3,0,.8,.8,.8,'#facc15'),o('coin',6,3,-4,.8,.8,.8,'#facc15'),o('coin',-7,3.1,-5,.8,.8,.8,'#facc15'),
+    o('goal',-12,2,-12,2,4,2,'#22c55e')]};
+}
+let P,curId,uid=0,sel=null,game=null,helper=null,st=0;
+const meshes=new Map();
+function persist(){const a=loadAll();a[curId]={name:P.name,sky:P.sky,objs:P.objs,t:Date.now()};saveAll(a);}
+function save(){clearTimeout(st);st=setTimeout(persist,300);}
+const cur=()=>P.objs.find(o=>o.id===sel);
+
+// escena del editor
+const vp=$('#vp'),ren=new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));vp.prepend(ren.domElement);
+const cv=ren.domElement;cv.style.cssText='display:block;touch-action:none';
+const scene=new THREE.Scene();scene.background=new THREE.Color('#8ecbff');
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,.95));
+const sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(20,40,10);scene.add(sun);
+const grid=new THREE.GridHelper(60,60,0x000000,0x000000);grid.material.opacity=.15;grid.material.transparent=true;grid.position.y=.02;scene.add(grid);
+const cam=new THREE.PerspectiveCamera(55,1,.1,500);
+const tg=new THREE.Vector3(0,0,0);let yaw=.8,pit=.6,dist=30;
+const rc=new THREE.Raycaster(),mouse=new THREE.Vector2();
+function size(){const w=vp.clientWidth,h=vp.clientHeight;if(!w||!h)return;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();}
+new ResizeObserver(size).observe(vp);
+
+function addMesh(o){const m=buildMesh(o);scene.add(m);meshes.set(o.id,m);}
+function updateMesh(o){
+  const m=meshes.get(o.id);if(!m)return;
+  m.position.set(o.x,o.y,o.z);m.scale.set(o.sx,o.sy,o.sz);m.material.color.set(o.c);
+  if(m.material.emissive.getHex()!==0)m.material.emissive.set(o.c);
+  if(helper&&sel===o.id)helper.update();
+}
+function select(id){
+  sel=id;if(helper){scene.remove(helper);helper=null;}
+  const m=meshes.get(id);if(m){helper=new THREE.BoxHelper(m,0xffee00);scene.add(helper);}
+  showProps();
+}
+function loadProject(){
+  for(const m of meshes.values())scene.remove(m);meshes.clear();
+  uid=0;P.objs.forEach(o=>{uid=Math.max(uid,parseInt(String(o.id).slice(1))||0);addMesh(o);});
+  scene.background.set(P.sky);$('#pname').value=P.name;select(null);
+}
+function openProject(id){
+  const a=loadAll()[id];if(!a)return;
+  curId=id;P={name:a.name,sky:a.sky,objs:a.objs};loadProject();
+}
+function newProject(d){
+  stopPlay();curId='p'+Date.now();P=d||sample('Mi juego');persist();loadProject();
+}
+
+// paleta
+$('#pal').innerHTML=Object.keys(TYPES).map(t=>'<button data-t="'+t+'">'+TYPES[t][0]+' '+TYPES[t][1]+'</button>').join('')
+  +'<hr><button id="zi">🔍 Acercar</button><button id="zo">🔎 Alejar</button>';
+$('#pal').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.t)return add(b.dataset.t);
+  if(b.id==='zi')dist=Math.max(5,dist*.8);if(b.id==='zo')dist=Math.min(120,dist*1.25);
+});
+function add(t){
+  const d=TYPES[t][2];
+  if(t==='spawn'){const e=P.objs.find(o=>o.t==='spawn');if(e){e.x=snap(tg.x);e.z=snap(tg.z);updateMesh(e);select(e.id);save();return;}}
+  const o={id:'o'+(++uid),t,x:snap(tg.x),y:d.y!==undefined?d.y:d.sy/2,z:snap(tg.z),sx:d.sx,sy:d.sy,sz:d.sz,c:d.c};
+  P.objs.push(o);addMesh(o);select(o.id);save();
+}
+
+// propiedades
+function showProps(){
+  const el=$('#props'),o=cur();
+  if(!o){el.innerHTML='<h3>Escena</h3><div class="r"><span>Cielo</span><input type="color" id="sky" value="'+P.sky+'"></div><p class="mu">Toca un objeto para editarlo. Arrastra un objeto seleccionado para moverlo y arrastra el fondo para girar la cámara.</p><p class="mu">Consejo: pon un bloque grande como suelo, una moneda, una meta 🏁 y pulsa ▶ Probar.</p><p class="mu">Vainy Life · hecho con Claude 🤖</p>';return;}
+  const f=(k,l)=>'<input type="number" step="0.5" data-k="'+k+'" value="'+o[k]+'" aria-label="'+l+'">';
+  el.innerHTML='<h3>'+TYPES[o.t][0]+' '+TYPES[o.t][1]+'</h3><div class="r"><span>Posición</span>'+f('x','X')+f('y','Y')+f('z','Z')+'</div><div class="r"><span>Tamaño</span>'+f('sx','Ancho')+f('sy','Alto')+f('sz','Fondo')+'</div><div class="r"><span>Color</span><input type="color" data-k="c" value="'+o.c+'"></div><div class="r"><button id="bDup">Duplicar</button><button id="bDel">Borrar</button><button id="bCen">⌖ Centrar</button></div>';
+}
+function syncProps(){const o=cur();if(!o)return;document.querySelectorAll('#props [data-k]').forEach(i=>{i.value=o[i.dataset.k];});}
+$('#props').addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='sky'){P.sky=t.value;scene.background.set(P.sky);save();return;}
+  const o=cur(),k=t.dataset.k;if(!o||!k)return;
+  o[k]=k==='c'?t.value:(parseFloat(t.value)||0);
+  if(k.length===2&&k[0]==='s')o[k]=Math.max(.1,o[k]);
+  updateMesh(o);save();
+});
+function del(){const o=cur();if(!o)return;scene.remove(meshes.get(o.id));meshes.delete(o.id);P.objs=P.objs.filter(x=>x!==o);select(null);save();}
+$('#props').addEventListener('click',e=>{
+  const id=e.target.id,o=cur();if(!o)return;
+  if(id==='bDel')del();
+  if(id==='bCen')tg.set(o.x,0,o.z);
+  if(id==='bDup'&&o.t!=='spawn'){const n=Object.assign({},o,{id:'o'+(++uid),x:o.x+1,z:o.z+1});P.objs.push(n);addMesh(n);select(n.id);save();}
+});
+$('#pname').addEventListener('input',e=>{P.name=e.target.value;save();});
+addEventListener('keydown',e=>{
+  if(e.key==='Escape')stopPlay();
+  if(e.key==='Delete'&&!game&&document.activeElement.tagName!=='INPUT')del();
+});
+
+// cámara y selección con el puntero
+let drag=null;
+function ray(e){const r=cv.getBoundingClientRect();mouse.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);rc.setFromCamera(mouse,cam);}
+cv.addEventListener('pointerdown',e=>{
+  ray(e);const h=rc.intersectObjects([...meshes.values()])[0];
+  let hid=null;if(h)for(const [k,m] of meshes)if(m===h.object)hid=k;
+  drag={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,moved:false,hid,mv:null};
+  if(hid&&hid===sel){
+    const o=cur(),pl=new THREE.Plane(new THREE.Vector3(0,1,0),-o.y),p=new THREE.Vector3();
+    if(rc.ray.intersectPlane(pl,p))drag.mv={pl,dx:o.x-p.x,dz:o.z-p.z};
+  }
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4)drag.moved=true;
+  if(!drag.moved)return;
+  if(drag.mv){
+    ray(e);const p=new THREE.Vector3();
+    if(rc.ray.intersectPlane(drag.mv.pl,p)){const o=cur();o.x=snap(p.x+drag.mv.dx);o.z=snap(p.z+drag.mv.dz);updateMesh(o);syncProps();}
+  }else{
+    yaw-=(e.clientX-drag.lx)*.008;pit=Math.max(.1,Math.min(1.5,pit+(e.clientY-drag.ly)*.008));
+  }
+  drag.lx=e.clientX;drag.ly=e.clientY;
+});
+cv.addEventListener('pointerup',()=>{
+  if(!drag)return;
+  if(!drag.moved)select(drag.hid||null);else if(drag.mv)save();
+  drag=null;
+});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(5,Math.min(120,dist*(1+Math.sign(e.deltaY)*.1)));},{passive:false});
+(function loop(){
+  requestAnimationFrame(loop);if(game)return;
+  cam.position.set(tg.x+Math.sin(yaw)*Math.cos(pit)*dist,tg.y+Math.sin(pit)*dist,tg.z+Math.cos(yaw)*Math.cos(pit)*dist);
+  cam.lookAt(tg);if(helper)helper.update();ren.render(scene,cam);
+})();
+
+// probar
+function play(){if(game)return;$('#play').style.display='block';game=startGame(P,$('#host'));}
+function stopPlay(){if(!game)return;game.stop();game=null;$('#play').style.display='none';}
+$('#bPlay').onclick=play;$('#bExit').onclick=stopPlay;
+
+// exportar
+function exportHTML(){
+  const d=JSON.stringify({name:P.name,sky:P.sky,objs:P.objs}).replace(/</g,'\\u003c');
+  return '<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(P.name)+'</title>'
+    +'<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}</style></head><body>\n'
+    +'<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>\n'
+    +'<script id="vainy-data" type="application/json">'+d+'<\/script>\n'
+    +'<script>\n'+buildMesh.toString()+'\n'+startGame.toString()+'\nstartGame(JSON.parse(document.getElementById("vainy-data").textContent),document.body);\n<\/script>\n</body></html>';
+}
+const slug=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+function openModal(html){$('#mbox').innerHTML=html;$('#modal').style.display='flex';}
+function closeModal(){$('#modal').style.display='none';}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
+function fallback(html){
+  openModal('<h2>Copia tu juego</h2><p>No pude guardar el archivo desde aquí. Copia este código, pégalo en un archivo llamado <b>index.html</b> y listo.</p><textarea id="ta" readonly></textarea><div class="r"><button class="ac" id="cp">📋 Copiar</button><button id="cl">Cerrar</button></div>');
+  $('#ta').value=html;
+  $('#cp').onclick=()=>{$('#ta').select();try{document.execCommand('copy');toast('📋 Copiado');}catch(e){}};
+  $('#cl').onclick=closeModal;
+}
+async function dl(fn){
+  const html=exportHTML();let d=null;
+  try{d=window.claude?await window.claude.use('downloads'):null;}catch(e){}
+  if(!d){fallback(html);return;}
+  try{await d.save({filename:fn,data:html});toast('✅ Descargado: '+fn);}
+  catch(e){if(e&&e.code==='declined')return;fallback(html);}
+}
+$('#bDl').onclick=()=>dl((slug(P.name)||'juego')+'.html');
+$('#bGh').onclick=()=>{
+  openModal('<h2>🐙 Subir tu juego a GitHub (gratis)</h2><ol>'
+  +'<li>Pulsa <button class="ac" id="gh1">⬇️ Descargar como index.html</button></li>'
+  +'<li>Entra a <a href="https://github.com/new" target="_blank" rel="noopener">github.com/new</a>, ponle nombre al repositorio (por ejemplo <b>mi-juego</b>), elige <b>Public</b> y pulsa “Create repository”.</li>'
+  +'<li>Pulsa “uploading an existing file”, arrastra tu <b>index.html</b> y pulsa “Commit changes”.</li>'
+  +'<li>Ve a <b>Settings → Pages</b>, en “Branch” elige <b>main</b> y guarda.</li>'
+  +'<li>Espera 1 o 2 minutos: tu juego estará en <b>https://TU-USUARIO.github.io/mi-juego/</b> 🎉</li></ol><button id="cl">Cerrar</button>');
+  $('#gh1').onclick=()=>dl('index.html');$('#cl').onclick=closeModal;
+};
+
+// proyectos
+function listProjects(){
+  const a=loadAll(),ids=Object.keys(a).sort((x,y)=>(a[y].t||0)-(a[x].t||0));
+  openModal('<h2>📁 Tus proyectos</h2>'+(ids.map(id=>'<div class="pr"><b>'+esc(a[id].name)+(id===curId?' (abierto)':'')+'</b><button data-a="open" data-id="'+id+'">Abrir</button><button data-a="del" data-id="'+id+'">🗑</button></div>').join('')||'<p class="mu">Aún no tienes proyectos.</p>')
+    +'<div class="r"><button class="ac" data-a="new">＋ Nuevo</button><button data-a="imp">📂 Importar HTML</button><button data-a="cl">Cerrar</button></div>');
+}
+$('#bProj').onclick=()=>{persist();listProjects();};
+$('#mbox').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const a=b.dataset.a,id=b.dataset.id;
+  if(a==='open'){persist();stopPlay();openProject(id);closeModal();}
+  if(a==='del'){const all=loadAll();delete all[id];saveAll(all);if(id===curId){const k=Object.keys(all)[0];k?openProject(k):newProject();}listProjects();}
+  if(a==='new'){persist();newProject(sample('Proyecto '+(Object.keys(loadAll()).length+1)));closeModal();}
+  if(a==='cl')closeModal();
+  if(a==='imp')importFile();
+});
+function clean(o,i){
+  if(!o||!TYPES[o.t])return null;
+  const n=v=>Number(v)||0,col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#888888';
+  return{id:'o'+i,t:o.t,x:n(o.x),y:n(o.y),z:n(o.z),sx:Math.max(.1,n(o.sx)||1),sy:Math.max(.1,n(o.sy)||1),sz:Math.max(.1,n(o.sz)||1),c:col(o.c)};
+}
+function importFile(){
+  const i=document.createElement('input');i.type='file';i.accept='.html,text/html';
+  i.onchange=async()=>{
+    const f=i.files[0];if(!f)return;const t=await f.text();
+    const k=t.indexOf('id="vainy-data"');if(k<0){toast('Ese archivo no es de Vainy Life');return;}
+    const a=t.indexOf('>',k)+1,b=t.indexOf('</'+'script>',a);
+    try{
+      const d=JSON.parse(t.slice(a,b));
+      const objs=(d.objs||[]).map(clean).filter(Boolean);
+      persist();
+      newProject({name:String(d.name||'Importado').slice(0,40),sky:/^#[0-9a-f]{6}$/i.test(d.sky)?d.sky:'#8ecbff',objs});
+      closeModal();toast('✅ Proyecto importado');
+    }catch(e){toast('No pude leer el archivo');}
+  };
+  i.click();
+}
+
+// inicio
+(function init(){
+  const a=loadAll(),ids=Object.keys(a).sort((x,y)=>(a[y].t||0)-(a[x].t||0));
+  if(ids.length)openProject(ids[0]);else newProject(sample('Mi primer juego'));
+  size();
+})();
+</script>
+</body>
+</html>
